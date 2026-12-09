@@ -27,26 +27,26 @@ make
 
 ## 2. Como jogar
 
-**Objetivo:** entregar **50 pratos**. Se **4 clientes** desistirem de esperar, o restaurante fecha (game over).
+**Objetivo:** entregar **40 pratos**. Se **5 clientes** desistirem de esperar, o restaurante fecha (game over).
 
 **O que acontece no restaurante**
 
 1. Clientes chegam e fazem pedidos. Quanto mais pratos você entrega, mais rápido eles chegam.
-2. Um **cozinheiro** pega um pedido, gasta 1 unidade de **alimento base** e cozinha em um **fogão**. O prato vai para o **balcão** (cabem 2).
+2. Um **cozinheiro** pega um pedido, gasta 1 unidade de **alimento base** e cozinha em um **fogão**. O prato vai para o **balcão** (cabem 3).
 3. Um **garçom** pega o prato no balcão, leva ao cliente e recebe **R$ 20**.
-4. Cliente que espera mais de 28 s vai embora.
+4. Cliente que espera mais de 18 s vai embora.
 
-Você começa com R$ 30, 1 cozinheiro, 1 garçom, 1 fogão e 5 unidades de alimento base.
+Você começa com R$ 40, 1 cozinheiro, 1 garçom, 1 fogão e 8 unidades de alimento base.
 
 **Teclas**
 
 | Tecla | Ação | Preço |
 |---|---|---|
-| `1` | Contratar cozinheiro (máx. 3) | R$ 60 × quantidade atual |
-| `2` | Contratar garçom (máx. 3) | R$ 40 × quantidade atual |
-| `3` | Comprar fogão (máx. 3) | R$ 80 × quantidade atual |
-| `4` | Contratar o comprador (repõe o estoque sozinho) | R$ 120 |
-| `5` | Comprar +5 de alimento base | R$ 20 |
+| `1` | Contratar cozinheiro (máx. 3) | R$ 40 × quantidade atual |
+| `2` | Contratar garçom (máx. 3) | R$ 30 × quantidade atual |
+| `3` | Comprar fogão (máx. 3) | R$ 60 × quantidade atual |
+| `4` | Contratar o comprador (repõe o estoque sozinho) | R$ 80 |
+| `5` | Comprar +5 de alimento base | R$ 15 |
 | `Q` | Sair | – |
 
 Opções verdes podem ser compradas agora; as cinzas, não.
@@ -114,9 +114,9 @@ Nos arquivos, os pontos de uso dos semáforos estão marcados com comentários `
 | Semáforo | Tipo (valor inicial) | Quem faz `release` | Quem faz `acquire` | Para quê |
 |---|---|---|---|---|
 | `pedidos` | contagem (0) | Cliente | Cozinheiro | Cozinheiro dorme enquanto não há pedido (produtor-consumidor) |
-| `alimento` | contagem (5) | Comprador / tecla `5` | Cozinheiro | Estoque: sem alimento base, ninguém cozinha |
+| `alimento` | contagem (8) | Comprador / tecla `5` | Cozinheiro | Estoque: sem alimento base, ninguém cozinha |
 | `fogoes` | contagem (1) | Cozinheiro (devolve) / tecla `3` (fogão novo) | Cozinheiro | Recurso limitado: só cozinha quem pega um fogão livre |
-| `vagas_balcao` | contagem (2) | Garçom | Cozinheiro | Lugares **livres** no balcão: com o balcão cheio, o cozinheiro espera |
+| `vagas_balcao` | contagem (3) | Garçom | Cozinheiro | Lugares **livres** no balcão: com o balcão cheio, o cozinheiro espera |
 | `pratos_prontos` | contagem (0) | Cozinheiro | Garçom | Pratos **prontos** no balcão: sem prato, o garçom espera |
 | `mutex_estado` | binário (1) | todas as threads | todas as threads | Exclusão mútua: protege dinheiro, contadores, filas, status e log |
 
@@ -147,7 +147,7 @@ Sem isso, duas threads somando dinheiro ao mesmo tempo poderiam perder uma atual
 ## 6. Testes realizados
 
 - Compilação com `-Wall -Wextra` sem avisos.
-- Partidas completas (cerca de 3 minutos cada) automatizadas em um pseudo-terminal: vitória com jogadores que contratam e compram (perdendo de 0 a 2 clientes), derrota com jogador que não faz nada.
+- Partidas completas automatizadas em um pseudo-terminal: vitória com jogadores que contratam e compram, derrota com jogador que não faz nada.
 - Execução com **ThreadSanitizer** (`-fsanitize=thread`) em partidas completas, **sem nenhum aviso** de condição de corrida.
 - Saída com `Q` e com `Ctrl+C` restaura o terminal.
 

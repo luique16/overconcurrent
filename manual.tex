@@ -1,0 +1,600 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------------------------------------------------------------
+%  Pacotes
+% ---------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% ---------------------------------------------------------------
+%  Estilo dos trechos de codigo
+% ---------------------------------------------------------------
+\definecolor{fundocodigo}{RGB}{246,246,246}
+\definecolor{comentario}{RGB}{0,128,0}
+\definecolor{palavra}{RGB}{0,0,160}
+\definecolor{textocod}{RGB}{163,21,21}
+
+\lstset{
+  language=C++,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{palavra}\bfseries,
+  commentstyle=\color{comentario}\itshape,
+  stringstyle=\color{textocod},
+  backgroundcolor=\color{fundocodigo},
+  frame=single,
+  rulecolor=\color{gray!40},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+  aboveskip=0.8em,
+  belowskip=0.8em,
+  literate=
+    {á}{{\'a}}1 {à}{{\`a}}1 {â}{{\^a}}1 {ã}{{\~a}}1
+    {é}{{\'e}}1 {ê}{{\^e}}1 {í}{{\'i}}1
+    {ó}{{\'o}}1 {ô}{{\^o}}1 {õ}{{\~o}}1 {ú}{{\'u}}1
+    {ç}{{\c{c}}}1 {Ç}{{\c{C}}}1
+    {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1 {Ã}{{\~A}}1 {Õ}{{\~O}}1
+}
+
+\newcommand{\cod}[1]{\texttt{#1}}
+
+% ---------------------------------------------------------------
+\begin{document}
+
+% ---------------------------------------------------------------
+%  Capa
+% ---------------------------------------------------------------
+\begin{titlepage}
+  \centering
+  {\large Universidade de São Paulo\\
+  Instituto de Ciências Matemáticas e de Computação (ICMC)\\
+  Departamento de Sistemas de Computação\par}
+  \vspace{1.2cm}
+  {\large SSC0140 -- Sistemas Operacionais I\\
+  Profa. Kalinka Regina Lucas Jaque Castelo Branco\par}
+  \vspace{3cm}
+  {\Huge\bfseries OverConcurrent\par}
+  \vspace{0.5cm}
+  {\Large Manual do Jogo\par}
+  \vspace{0.3cm}
+  {\large Trabalho: confecção de um jogo usando \emph{threads} e semáforos\par}
+  \vfill
+  {\large
+  \begin{tabular}{ll}
+    \textbf{Integrantes} & \textbf{Nº USP} \\
+    Nome do integrante 1 & 00000000 \\
+    Nome do integrante 2 & 00000000 \\
+    Nome do integrante 3 & 00000000 \\
+    Nome do integrante 4 & 00000000 \\
+  \end{tabular}\par}
+  \vspace{2cm}
+  {\large São Carlos -- Dezembro de 2026\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ===============================================================
+\section{Visão geral}
+% ===============================================================
+
+OverConcurrent é um jogo de gerenciamento de restaurante que roda no terminal. O jogador é o dono da cozinha: contrata funcionários, compra fogões e repõe o estoque para atender os clientes antes que eles percam a paciência.
+
+A ideia central do jogo é que \textbf{o restaurante funciona como um sistema operacional}:
+
+\begin{itemize}
+  \item cada \textbf{funcionário é uma \emph{thread}} que trabalha ao mesmo tempo que as outras;
+  \item cada \textbf{recurso disputado} (pedidos, alimento, fogões, lugares no balcão) é controlado por um \textbf{semáforo};
+  \item quando um funcionário espera um recurso, a \emph{thread} dele fica \textbf{bloqueada no semáforo}, e o jogador vê isso na tela (``esperando fogão livre'', ``esperando alimento base''\dots).
+\end{itemize}
+
+Assim, para jogar bem, o jogador precisa encontrar o \textbf{gargalo} do sistema, o mesmo raciocínio usado para analisar concorrência em sistemas operacionais.
+
+% ===============================================================
+\section{Instalação}
+% ===============================================================
+
+\subsection{Requisitos}
+
+\begin{tabularx}{\linewidth}{lY}
+  \toprule
+  \textbf{Item} & \textbf{Detalhe} \\
+  \midrule
+  Sistema     & Linux (ou WSL no Windows). macOS também deve funcionar, desde que o compilador tenha suporte a \cod{<semaphore>}. \\
+  Compilador  & \cod{g++} com suporte a \textbf{C++20} (GCC 11 ou mais novo) \\
+  Ferramentas & \cod{make} \\
+  Terminal    & Com suporte a UTF-8 e cores, com no mínimo \textbf{70 colunas $\times$ 28 linhas} \\
+  \bottomrule
+\end{tabularx}
+
+\subsection{Bibliotecas}
+
+\textbf{Nenhuma biblioteca externa é necessária.} O jogo usa apenas:
+
+\begin{itemize}
+  \item a \textbf{biblioteca padrão do C++}: \cod{<thread>}, \cod{<semaphore>}, \cod{<atomic>}, \cod{<chrono>}, \cod{<queue>}, \cod{<random>};
+  \item \textbf{chamadas POSIX} que já fazem parte do sistema: \cod{termios.h} (ler tecla sem Enter), \cod{poll.h} (esperar tecla com tempo limite) e \cod{sys/ioctl.h} (tamanho do terminal).
+\end{itemize}
+
+A interface é desenhada com códigos de escape ANSI, então não é preciso instalar \cod{ncurses} nem nada parecido. No Ubuntu/Debian, se ainda não tiver o compilador:
+
+\begin{lstlisting}[language=bash]
+sudo apt install build-essential
+\end{lstlisting}
+
+\subsection{Compilar e executar}
+
+\begin{lstlisting}[language=bash]
+make                # compila
+./overconcurrent    # executa
+make clean          # apaga os arquivos gerados na compilação
+\end{lstlisting}
+
+\textbf{Dica:} aumente a janela do terminal antes de começar. Se ela for menor que 70 $\times$ 28, a tela de abertura avisa.
+
+% ===============================================================
+\section{Como jogar}
+% ===============================================================
+
+\subsection{Objetivo}
+
+\begin{itemize}
+  \item \textbf{Vitória:} entregar \textbf{50 pratos}.
+  \item \textbf{Derrota:} \textbf{4 clientes} desistirem de esperar e irem embora.
+\end{itemize}
+
+\subsection{Como o restaurante funciona}
+
+\begin{center}
+\begin{tikzpicture}[
+    caixa/.style={draw, rounded corners, fill=blue!8, minimum width=2.2cm, minimum height=0.9cm, align=center, font=\small},
+    recurso/.style={draw, rounded corners, fill=orange!15, minimum width=2cm, minimum height=0.7cm, align=center, font=\small},
+    seta/.style={-{Stealth[length=2.5mm]}, thick},
+    node distance=1.1cm
+  ]
+  \node[caixa] (cli) {Cliente};
+  \node[caixa, right=of cli] (coz) {Cozinheiro};
+  \node[caixa, right=of coz] (bal) {Balcão\\{\footnotesize (até 2 pratos)}};
+  \node[caixa, right=of bal] (gar) {Garçom};
+  \node[recurso, below left=1cm and -0.6cm of coz] (ali) {Alimento base};
+  \node[recurso, below right=1cm and -0.6cm of coz] (fog) {Fogão};
+
+  \draw[seta] (cli) -- node[above, font=\footnotesize] {pedido} (coz);
+  \draw[seta] (coz) -- node[above, font=\footnotesize] {prato} (bal);
+  \draw[seta] (bal) -- (gar);
+  \draw[seta] (ali) -- (coz);
+  \draw[seta] (fog) -- (coz);
+  \draw[seta] (gar.north) -- ++(0,0.7) -| node[pos=0.25, above, font=\footnotesize] {entrega o prato e recebe R\$ 20} (cli.north);
+\end{tikzpicture}
+\end{center}
+
+\begin{enumerate}
+  \item \textbf{Clientes chegam} e fazem pedidos, que entram numa fila. No começo chega um cliente a cada $\sim$5\,s. A cada prato entregue os clientes passam a chegar mais rápido, até um a cada $\sim$1,5\,s.
+  \item Um \textbf{cozinheiro} pega 1 unidade de \textbf{alimento base}, pega um \textbf{pedido}, reserva um lugar no \textbf{balcão} e espera um \textbf{fogão} livre. Ele cozinha por 4 a 7\,s.
+  \item O prato vai para o \textbf{balcão}, que comporta no máximo \textbf{2 pratos}.
+  \item Um \textbf{garçom} pega o prato, leva até o cliente (3 a 5\,s) e recebe \textbf{R\$ 20}.
+  \item Um cliente que espera na fila por mais de \textbf{28\,s} desiste e vai embora.
+\end{enumerate}
+
+\subsection{Situação inicial}
+
+\begin{center}
+\begin{tabular}{ll}
+  \toprule
+  \textbf{Item} & \textbf{Valor inicial} \\
+  \midrule
+  Dinheiro      & R\$ 30 \\
+  Cozinheiros   & 1 \\
+  Garçons       & 1 \\
+  Fogões        & 1 \\
+  Alimento base & 5 unidades \\
+  Comprador     & não contratado \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Teclas}
+
+\begin{tabularx}{\linewidth}{clY}
+  \toprule
+  \textbf{Tecla} & \textbf{Ação} & \textbf{Preço} \\
+  \midrule
+  \cod{1} & Contratar cozinheiro (máx.\ 3) & R\$ 60 $\times$ quantidade atual (R\$ 60, depois R\$ 120) \\
+  \cod{2} & Contratar garçom (máx.\ 3)     & R\$ 40 $\times$ quantidade atual (R\$ 40, depois R\$ 80) \\
+  \cod{3} & Comprar fogão (máx.\ 3)        & R\$ 80 $\times$ quantidade atual (R\$ 80, depois R\$ 160) \\
+  \cod{4} & Contratar o comprador          & R\$ 120 \\
+  \cod{5} & Comprar +5 de alimento base    & R\$ 20 \\
+  \cod{Q} & Sair do jogo                   & -- \\
+  \bottomrule
+\end{tabularx}
+
+No menu, as opções em \textbf{verde} podem ser compradas agora e as em \textbf{cinza} não (falta dinheiro ou o limite já foi atingido).
+
+O \textbf{comprador} é um funcionário que repõe o estoque sozinho: a cada meio segundo ele confere a despensa e, quando sobram 2 unidades ou menos (e há dinheiro), vai ao mercado (3\,s) e compra um lote de 5.
+
+\subsection{A tela}
+
+A tela do jogo é dividida em cinco partes. O esquema abaixo é uma representação simplificada (no jogo, as barras e os símbolos aparecem coloridos):
+
+\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize]
++------------------------------------------------------------------+
+| OVERCONCURRENT     Meta ####################........ 12/50 pratos |
+| Dinheiro R$ 70          Clientes perdidos  (x) ( ) ( ) ( )  1/4  |
++== COZINHA =======================================================+
+| Pedidos na fila    ###.........  3                               |
+| Alimento base      ##..........  4                               |
+| Fogões             [X] [ ]  .    (1/2 em uso)                    |
+| Balcão de pratos   ######......  1/2                             |
++== EQUIPE ========================================================+
+| Cozinheiro 1   (trabalhando) cozinhando pedido #9                |
+| Cozinheiro 2   (bloqueado)   esperando fogão livre               |
+| ...                                                              |
++== CONTRATAR E COMPRAR ===========================================+
+| [1] Contratar cozinheiro  R$ 60    [2] Contratar garçom  R$ 40   |
+| ...                                                              |
++== ÚLTIMOS EVENTOS ===============================================+
+| Garçom 1 entregou um prato  +R$ 20                               |
++------------------------------------------------------------------+
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Cabeçalho:} progresso da meta, dinheiro em caixa e clientes perdidos.
+  \item \textbf{Cozinha:} fila de pedidos, estoque de alimento, fogões ($\blacksquare$ ocupado, $\square$ livre, $\cdot$ não comprado) e balcão.
+  \item \textbf{Equipe:} o que cada funcionário (cada \emph{thread}) está fazendo. Círculo verde cheio ($\bullet$) = trabalhando; círculo amarelo vazio ($\circ$) = bloqueado esperando um recurso.
+  \item \textbf{Contratar e comprar:} o menu de teclas com os preços atuais.
+  \item \textbf{Últimos eventos:} as quatro coisas mais recentes que aconteceram.
+\end{itemize}
+
+\subsection{Dicas}
+
+Leia os status ``esperando\dots'', porque eles mostram o gargalo:
+
+\begin{itemize}
+  \item cozinheiros ``esperando fogão livre'' $\rightarrow$ compre um \textbf{fogão};
+  \item cozinheiros ``esperando vaga no balcão'' $\rightarrow$ contrate um \textbf{garçom};
+  \item cozinheiros ``esperando alimento base'' $\rightarrow$ compre \textbf{alimento} (ou contrate o comprador);
+  \item cozinheiros ``esperando pedido'' $\rightarrow$ sua cozinha está folgada, guarde dinheiro.
+\end{itemize}
+
+Contratar cozinheiros sem ter fogões suficientes só cria fila no fogão. O comprador libera suas mãos, mas é caro no começo do jogo.
+
+% ===============================================================
+\section{Organização do código}
+% ===============================================================
+
+\begin{tabularx}{\linewidth}{lY}
+  \toprule
+  \textbf{Arquivo} & \textbf{Conteúdo} \\
+  \midrule
+  \cod{config.h}                      & Regras, preços e tempos do jogo (balanceamento) \\
+  \cod{estado.h} / \cod{estado.cpp}   & \textbf{Os 6 semáforos}, o estado compartilhado e funções auxiliares \\
+  \cod{cliente.cpp}                   & \emph{Thread} do salão: gera pedidos e descarta clientes impacientes \\
+  \cod{cozinheiro.cpp}                & \emph{Thread} do cozinheiro \\
+  \cod{garcom.cpp}                    & \emph{Thread} do garçom \\
+  \cod{comprador.cpp}                 & \emph{Thread} do comprador \\
+  \cod{funcionarios.h}                & Declaração das funções de cada \emph{thread} \\
+  \cod{acoes.h} / \cod{acoes.cpp}     & O que acontece quando o jogador aperta uma tecla (contratar = criar \emph{thread}) \\
+  \cod{main.cpp}                      & \emph{Thread} principal: tela, teclado e fim de jogo \\
+  \cod{tela.h} / \cod{tela.cpp}       & Desenho da interface (moldura, barras, cores) \\
+  \cod{terminal.h} / \cod{terminal.cpp} & Teclado sem Enter, tamanho do terminal e cores ANSI \\
+  \cod{Makefile}                      & Compilação \\
+  \bottomrule
+\end{tabularx}
+
+No código-fonte, cada ponto de uso de semáforo está marcado com um comentário \cod{[SEMAFORO n]}, com o mesmo número usado na Seção~\ref{sec:semaforos} deste manual.
+
+% ===============================================================
+\section{Threads: por que e como foram usadas}
+% ===============================================================
+
+\subsection{Por que usar threads}
+
+Num restaurante de verdade, várias pessoas trabalham \textbf{ao mesmo tempo}: enquanto um cozinheiro cozinha, outro espera o fogão, um garçom entrega um prato e um cliente novo chega. Modelar cada funcionário como uma \emph{thread} faz o jogo se comportar exatamente assim:
+
+\begin{itemize}
+  \item o trabalho acontece \textbf{em paralelo} de verdade, e não num laço que simula um de cada vez;
+  \item a \textbf{disputa por recursos aparece naturalmente}: se há 3 cozinheiros e 1 fogão, duas \emph{threads} ficam bloqueadas;
+  \item \textbf{contratar alguém = criar uma \emph{thread} nova}, o que deixa o efeito da decisão do jogador visível e concreto.
+\end{itemize}
+
+\subsection{Quais threads existem}
+
+\begin{tabularx}{\linewidth}{lllY}
+  \toprule
+  \textbf{\emph{Thread}} & \textbf{Qtd.} & \textbf{Arquivo} & \textbf{Função} \\
+  \midrule
+  Principal        & 1      & \cod{main.cpp}       & Desenha a tela, lê o teclado, cria \emph{threads} novas e encerra o jogo \\
+  Salão (clientes) & 1      & \cod{cliente.cpp}    & Gera pedidos e remove da fila os clientes impacientes \\
+  Cozinheiro       & 1 a 3  & \cod{cozinheiro.cpp} & Transforma alimento base em prato \\
+  Garçom           & 1 a 3  & \cod{garcom.cpp}     & Leva os pratos do balcão ao cliente e recebe o pagamento \\
+  Comprador        & 0 ou 1 & \cod{comprador.cpp}  & Repõe o estoque de alimento automaticamente \\
+  \bottomrule
+\end{tabularx}
+
+Ao todo, o jogo roda com \textbf{de 4 a 9 \emph{threads}} simultâneas.
+
+\subsection{O que cada thread faz}
+
+\paragraph{Salão (\cod{cliente}).} Fica em laço até o jogo acabar:
+\begin{enumerate}[nosep]
+  \item espera o intervalo até o próximo cliente (e, enquanto espera, remove da fila quem passou de 28\,s);
+  \item coloca o pedido novo na fila (com o mutex);
+  \item faz \cod{pedidos.release()} para avisar os cozinheiros.
+\end{enumerate}
+
+\paragraph{Cozinheiro (\cod{cozinheiro}).} Em laço:
+\begin{enumerate}[nosep]
+  \item \cod{alimento.acquire()}: pega 1 alimento base (dorme se o estoque estiver vazio);
+  \item \cod{pedidos.acquire()}: pega um pedido (dorme se a fila estiver vazia);
+  \item \cod{vagas\_balcao.acquire()}: reserva lugar no balcão (dorme se o balcão estiver cheio);
+  \item \cod{fogoes.acquire()}: pega um fogão (dorme se todos estiverem ocupados);
+  \item cozinha de 4 a 7\,s;
+  \item \cod{fogoes.release()}: devolve o fogão;
+  \item \cod{pratos\_prontos.release()}: põe o prato no balcão e avisa os garçons.
+\end{enumerate}
+
+\paragraph{Garçom (\cod{garcom}).} Em laço:
+\begin{enumerate}[nosep]
+  \item \cod{pratos\_prontos.acquire()}: espera um prato no balcão;
+  \item \cod{vagas\_balcao.release()}: pegou o prato, então libera o lugar no balcão;
+  \item leva o prato ao cliente (3 a 5\,s);
+  \item soma R\$ 20 ao caixa e +1 entregue (com o mutex).
+\end{enumerate}
+
+\paragraph{Comprador (\cod{comprador}).} Em laço: a cada 0,5\,s confere o estoque (com o mutex); se estiver baixo, ``vai ao mercado'' (3\,s) e faz \cod{alimento.release(5)}.
+
+\paragraph{Principal (\cod{main}).} Em laço, a cada $\sim$100\,ms: tira uma cópia do estado, desenha a tela, verifica vitória ou derrota e trata a tecla apertada.
+
+\subsection{Criação das threads}
+
+As 3 \emph{threads} iniciais são criadas no \cod{main.cpp}:
+
+\begin{lstlisting}
+vector<thread> threads;
+threads.emplace_back(cliente);
+threads.emplace_back(cozinheiro, 0);
+threads.emplace_back(garcom, 0);
+\end{lstlisting}
+
+As demais nascem \textbf{durante o jogo}, quando o jogador contrata alguém (\cod{acoes.cpp}):
+
+\begin{lstlisting}
+threads.emplace_back(cozinheiro, id);       // nasce uma THREAD nova
+\end{lstlisting}
+
+Cada cozinheiro e garçom recebe um \cod{id} (0, 1 ou 2), que indica qual linha de status da tela ele atualiza.
+
+\subsection{Encerramento das threads}
+
+Quando o jogo termina (vitória, derrota ou \cod{Q}), a \emph{thread} principal avisa todas as outras e espera cada uma terminar:
+
+\begin{lstlisting}
+aberto = false;                       // std::atomic<bool>
+for (auto& t : threads) t.join();
+\end{lstlisting}
+
+Um problema importante resolvido aqui: uma \emph{thread} bloqueada num \cod{acquire()} comum \textbf{nunca acordaria} no fim do jogo (por exemplo, um cozinheiro esperando um pedido que não vai mais chegar), e o \cod{join()} travaria o programa. Por isso as esperas usam a função \cod{esperar()} (\cod{estado.cpp}):
+
+\begin{lstlisting}
+bool esperar(counting_semaphore<>& s) {
+    while (aberto) {
+        if (s.try_acquire_for(chrono::milliseconds(200))) return true;
+    }
+    return false;
+}
+\end{lstlisting}
+
+A \emph{thread} continua \textbf{bloqueada (dormindo, sem gastar CPU)} dentro do semáforo, mas a cada 200\,ms confere se o jogo acabou. Da mesma forma, \cod{dormir()} dorme em fatias de 100\,ms. Assim, toda \emph{thread} percebe o fim do jogo e termina sozinha.
+
+\subsection{Outros cuidados}
+
+\begin{itemize}
+  \item \textbf{Só a \emph{thread} principal escreve na tela.} As outras apenas alteram o estado e registram eventos. Assim as mensagens nunca se misturam no terminal.
+  \item A tela é desenhada a partir de uma \textbf{cópia do estado} (\cod{tirar\_foto()}), feita rapidamente com o mutex fechado. O desenho em si acontece sem segurar o mutex, então as outras \emph{threads} não ficam esperando a tela.
+  \item Cada \emph{thread} tem seu \textbf{próprio gerador de números aleatórios} (\cod{thread\_local}), então não há disputa por ele.
+  \item A variável \cod{aberto} é \cod{std::atomic<bool>}, pois é lida por todas as \emph{threads} sem o mutex.
+\end{itemize}
+
+% ===============================================================
+\section{Semáforos: por que e como foram usados}
+\label{sec:semaforos}
+% ===============================================================
+
+Foram usados os semáforos da biblioteca padrão do C++20: \cod{std::counting\_semaphore} (semáforo de contagem) e \cod{std::binary\_semaphore} (semáforo binário). As operações são:
+
+\begin{itemize}
+  \item \textbf{\cod{acquire()}} (o \emph{P} / \emph{wait} / \emph{down} visto em aula): decrementa o contador; se ele for 0, a \emph{thread} \textbf{bloqueia} até alguém liberar;
+  \item \textbf{\cod{release()}} (o \emph{V} / \emph{signal} / \emph{up}): incrementa o contador e acorda uma \emph{thread} bloqueada, se houver.
+\end{itemize}
+
+Todos estão declarados e explicados em \cod{estado.h} e definidos em \cod{estado.cpp}.
+
+\subsection{Resumo}
+
+{\small
+\begin{tabularx}{\linewidth}{c l l Y Y Y}
+  \toprule
+  \textbf{Nº} & \textbf{Semáforo} & \textbf{Tipo (inicial)} & \textbf{Quem faz \cod{release}} & \textbf{Quem faz \cod{acquire}} & \textbf{Representa} \\
+  \midrule
+  1 & \cod{pedidos}         & contagem (0) & Salão                              & Cozinheiro & Pedidos esperando na fila \\
+  2 & \cod{alimento}        & contagem (5) & Comprador / tecla \cod{5}          & Cozinheiro & Alimento base no estoque \\
+  3 & \cod{fogoes}          & contagem (1) & Cozinheiro (devolve) / tecla \cod{3} & Cozinheiro & Fogões livres \\
+  4 & \cod{vagas\_balcao}   & contagem (2) & Garçom                             & Cozinheiro & Lugares \textbf{livres} no balcão \\
+  5 & \cod{pratos\_prontos} & contagem (0) & Cozinheiro                         & Garçom     & Pratos \textbf{prontos} no balcão \\
+  6 & \cod{mutex\_estado}   & binário (1)  & Todas                              & Todas      & Exclusão mútua do estado compartilhado \\
+  \bottomrule
+\end{tabularx}
+}
+
+\subsection{Padrões clássicos implementados}
+
+\begin{itemize}
+  \item \textbf{Produtor-consumidor}: \cod{pedidos} (salão $\rightarrow$ cozinheiro).
+  \item \textbf{Produtor-consumidor com buffer limitado}: \cod{vagas\_balcao} + \cod{pratos\_prontos} (cozinheiro $\rightarrow$ garçom).
+  \item \textbf{Controle de recursos limitados}: \cod{alimento} e \cod{fogoes}.
+  \item \textbf{Exclusão mútua}: \cod{mutex\_estado}.
+\end{itemize}
+
+\subsection{Semáforo 1: \texttt{pedidos} (produtor-consumidor)}
+
+\textbf{Por quê:} o cozinheiro não deve ficar consultando a fila em laço (``tem pedido? tem pedido?''), o que desperdiçaria CPU. Ele deve \textbf{dormir} até existir um pedido.
+
+\textbf{Como:} o semáforo começa em 0. O salão (produtor) coloca o pedido na fila e faz \cod{release()}. O cozinheiro (consumidor) faz \cod{acquire()} e só passa quando há pedido. \textbf{Cada pedido na fila corresponde a exatamente uma permissão no semáforo.}
+
+\begin{lstlisting}
+// cliente.cpp
+{ Trava t; fila_pedidos.push({id, steady_clock::now()}); }
+pedidos.release();      // [SEMAFORO 1] avisa: tem pedido novo
+
+// cozinheiro.cpp
+if (!esperar(pedidos)) break;               // [SEMAFORO 1] acquire
+{ Trava t; pedido = fila_pedidos.front(); fila_pedidos.pop(); }
+\end{lstlisting}
+
+\textbf{Detalhe importante: o cliente impaciente.} Quando um cliente desiste, o pedido dele sai da fila sem ser cozinhado. Para manter ``1 pedido = 1 permissão'', a \emph{thread} do salão também precisa \textbf{consumir a permissão} correspondente. Isso é feito com \cod{try\_acquire()} (que não bloqueia), dentro do mutex (\cod{descartar\_vencidos()} em \cod{cliente.cpp}):
+
+\begin{lstlisting}
+if (!pedidos.try_acquire()) return;   // um cozinheiro está pegando esse pedido agora
+fila_pedidos.pop();
+perdidos++;
+\end{lstlisting}
+
+Se o \cod{try\_acquire()} falhar, é porque um cozinheiro acabou de pegar a permissão e vai retirar esse pedido da fila; então o salão não faz nada. Assim \textbf{a fila e o semáforo nunca ficam fora de sincronia}: nenhum cozinheiro acorda e encontra a fila vazia.
+
+\subsection{Semáforo 2: \texttt{alimento} (recurso limitado)}
+
+\textbf{Por quê:} cada prato gasta 1 unidade de alimento base. Sem estoque, ninguém cozinha, e os cozinheiros devem esperar sem gastar CPU.
+
+\textbf{Como:} o valor do semáforo \textbf{é} o estoque. O cozinheiro faz \cod{acquire()} (gasta 1). O comprador e a tecla \cod{5} fazem \cod{release(5)} (repõem um lote), o que acorda na hora os cozinheiros que estavam esperando.
+
+\begin{lstlisting}
+// cozinheiro.cpp
+if (!esperar(alimento)) break;          // [SEMAFORO 2] acquire
+
+// estado.cpp - comprar_lote(), usado pela tecla 5 e pelo comprador
+alimento.release(TAM_LOTE);             // repõe o estoque
+\end{lstlisting}
+
+\subsection{Semáforo 3: \texttt{fogoes} (recurso limitado e que cresce)}
+
+\textbf{Por quê:} só é possível cozinhar com um fogão livre, e existem poucos. É o exemplo clássico de um conjunto de $N$ recursos idênticos.
+
+\textbf{Como:} o semáforo começa com o número de fogões (1). O cozinheiro faz \cod{acquire()} antes de cozinhar e \cod{release()} depois. Quando o jogador \textbf{compra um fogão}, o jogo simplesmente faz mais um \cod{release()}: o semáforo ganha uma permissão a mais, e um cozinheiro que estava bloqueado acorda imediatamente.
+
+\begin{lstlisting}
+// cozinheiro.cpp
+if (!esperar(fogoes)) break;            // [SEMAFORO 3] acquire
+dormir(sortear(COZINHAR_MIN_MS, COZINHAR_MAX_MS));   // cozinha
+fogoes.release();                       // [SEMAFORO 3] devolve o fogão
+
+// acoes.cpp - comprar fogão
+fogoes.release();                       // [SEMAFORO 3] +1 fogão
+\end{lstlisting}
+
+\subsection{Semáforos 4 e 5: \texttt{vagas\_balcao} e \texttt{pratos\_prontos} (buffer limitado)}
+
+\textbf{Por quê:} o balcão é um \textbf{buffer de tamanho limitado} (2 pratos) entre produtores (cozinheiros) e consumidores (garçons). Precisamos de duas garantias:
+\begin{itemize}[nosep]
+  \item o cozinheiro não pode colocar prato com o balcão \textbf{cheio};
+  \item o garçom não pode pegar prato com o balcão \textbf{vazio}.
+\end{itemize}
+
+\textbf{Como:} é a solução clássica com \textbf{dois semáforos de contagem}: \cod{vagas\_balcao} conta os lugares \textbf{livres} (começa em 2) e \cod{pratos\_prontos} conta os pratos \textbf{prontos} (começa em 0).
+
+\begin{lstlisting}
+// cozinheiro.cpp (produtor)
+if (!esperar(vagas_balcao)) break;      // [SEMAFORO 4] reserva um lugar
+...                                     // pega fogão e cozinha
+pratos_prontos.release();               // [SEMAFORO 5] avisa: prato no balcão
+
+// garcom.cpp (consumidor)
+if (!esperar(pratos_prontos)) break;    // [SEMAFORO 5] espera um prato
+vagas_balcao.release();                 // [SEMAFORO 4] libera o lugar
+\end{lstlisting}
+
+\textbf{Por que o cozinheiro reserva o balcão \emph{antes} de pegar o fogão?} Se fosse o contrário, um cozinheiro poderia terminar de cozinhar, encontrar o balcão cheio e ficar \textbf{segurando o fogão parado} enquanto espera um garçom, impedindo outros cozinheiros de usar o fogão. Reservando o lugar antes, quem está no fogão sempre tem onde colocar o prato.
+
+\subsection{Semáforo 6: \texttt{mutex\_estado} (exclusão mútua)}
+
+\textbf{Por quê:} várias \emph{threads} leem e alteram as mesmas variáveis: dinheiro, pratos entregues, clientes perdidos, a fila de pedidos, os status da tela e o registro de eventos. Sem proteção ocorrem \textbf{condições de corrida}. Por exemplo, dois garçons fazendo \cod{dinheiro += 20} ao mesmo tempo podem ler o mesmo valor antigo, e um dos pagamentos se perde.
+
+\textbf{Como:} um semáforo \textbf{binário} iniciado em 1 funciona como mutex. Para não esquecer de liberar, foi criada a struct \cod{Trava} (\cod{estado.h}), que faz \cod{acquire()} no construtor e \cod{release()} automaticamente ao sair do bloco \cod{\{ \}}:
+
+\begin{lstlisting}
+struct Trava {
+    Trava()  { mutex_estado.acquire(); }
+    ~Trava() { mutex_estado.release(); }
+};
+
+// uso (garcom.cpp):
+{ Trava t; dinheiro += PRECO_PRATO; entregues++; }
+\end{lstlisting}
+
+Regras seguidas no código:
+\begin{itemize}
+  \item \textbf{toda} leitura ou escrita do estado compartilhado acontece com a \cod{Trava} ativa;
+  \item \textbf{nenhuma \emph{thread} fica bloqueada em outro semáforo segurando o mutex}: os \cod{acquire()} dos semáforos 1 a 5 são sempre feitos \textbf{fora} da \cod{Trava}. Se não fosse assim, uma \emph{thread} dormindo no fogão com o mutex fechado travaria o jogo inteiro;
+  \item o semáforo binário \textbf{não é recursivo}: a mesma \emph{thread} não pode fechar a \cod{Trava} duas vezes seguidas, por isso as funções auxiliares (\cod{registrar}, \cod{mudar\_status}, \cod{comprar\_lote}) fecham a própria \cod{Trava} e nunca são chamadas com ela já fechada.
+\end{itemize}
+
+\subsection{Por que não existe deadlock}
+
+Um \emph{deadlock} exige \textbf{espera circular}: A espera algo de B, que espera algo de A. O jogo evita isso assim:
+
+\begin{enumerate}
+  \item \textbf{Ordem fixa:} todos os cozinheiros pegam os recursos sempre na mesma ordem: \textbf{alimento $\rightarrow$ pedido $\rightarrow$ vaga no balcão $\rightarrow$ fogão}.
+  \item \textbf{Quem libera não depende de quem espera:} os recursos que o cozinheiro espera são liberados pelo salão (pedidos), pelos garçons (vagas no balcão), pelo comprador ou jogador (alimento), ou por um cozinheiro que \textbf{já tem tudo} e só precisa terminar de cozinhar (fogão). Nenhum deles precisa de algo que o cozinheiro bloqueado está segurando.
+  \item \textbf{O mutex nunca é segurado durante uma espera} (veja o semáforo 6).
+\end{enumerate}
+
+Logo, não há ciclo de espera, e o sistema sempre avança enquanto houver clientes, alimento e dinheiro.
+
+% ===============================================================
+\section{Onde encontrar cada ponto no código-fonte}
+% ===============================================================
+
+\begin{tabularx}{\linewidth}{Yl}
+  \toprule
+  \textbf{O que} & \textbf{Onde} \\
+  \midrule
+  Declaração e explicação dos 6 semáforos (comentários \cod{[SEMAFORO 1]} a \cod{[SEMAFORO 6]}) & \cod{estado.h} \\
+  Criação dos semáforos com o valor inicial & \cod{estado.cpp} \\
+  \cod{Trava} (mutex com liberação automática) & \cod{estado.h} \\
+  \cod{esperar()} e \cod{dormir()} (espera que percebe o fim do jogo) & \cod{estado.cpp} \\
+  Produtor do semáforo 1 e descarte de cliente impaciente & \cod{cliente.cpp} \\
+  Ordem de aquisição dos recursos e explicação do \emph{deadlock} (comentário no topo) & \cod{cozinheiro.cpp} \\
+  Consumidor do buffer limitado & \cod{garcom.cpp} \\
+  Reposição de estoque automática & \cod{comprador.cpp} \\
+  Contratar = criar \emph{thread}; comprar fogão = \cod{release()} & \cod{acoes.cpp} \\
+  Criação das \emph{threads} iniciais, \cod{aberto = false} e \cod{join()} & \cod{main.cpp} \\
+  \bottomrule
+\end{tabularx}
+
+% ===============================================================
+\section{Ajustando a dificuldade}
+% ===============================================================
+
+Todas as regras ficam em \cod{config.h}: meta de pratos, número de clientes perdidos para perder, dinheiro e estoque iniciais, capacidade do balcão, preços, tempos de cozinhar e entregar, paciência do cliente e velocidade de chegada. Depois de alterar, basta rodar \cod{make} de novo. Os arquivos que dependem de \cod{config.h} são recompilados automaticamente.
+
+\end{document}

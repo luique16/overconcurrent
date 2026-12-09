@@ -23,7 +23,6 @@ int dinheiro = DINHEIRO_INICIAL;
 int entregues = 0;
 int perdidos = 0;
 int qtd_alimento = ALIMENTO_INICIAL;
-int qtd_balcao = 0;
 int fogoes_ocupados = 0;
 int n_cozinheiros = 1;
 int n_garcons = 1;
@@ -32,6 +31,7 @@ bool tem_comprador = false;
 int proximo_pedido = 1;
 
 queue<Pedido> fila_pedidos;
+queue<int> balcao;
 Status status_cozinheiro[MAX_FUNC];
 Status status_garcom[MAX_FUNC];
 Status status_comprador;
@@ -65,10 +65,11 @@ void registrar(const string& mensagem) {
     if (eventos.size() > 20) eventos.pop_front();
 }
 
-void mudar_status(Status& alvo, const string& texto, bool trabalhando) {
+void mudar_status(Status& alvo, const string& texto, bool trabalhando, Etapa etapa) {
     Trava t;
     alvo.texto = texto;
     alvo.trabalhando = trabalhando;
+    alvo.etapa = etapa;
 }
 
 bool comprar_lote() {
@@ -90,7 +91,7 @@ Foto tirar_foto() {
     f.perdidos = perdidos;
     f.qtd_fila = (int)fila_pedidos.size();
     f.qtd_alimento = qtd_alimento;
-    f.qtd_balcao = qtd_balcao;
+    f.qtd_balcao = (int)balcao.size();
     f.fogoes_ocupados = fogoes_ocupados;
     f.n_cozinheiros = n_cozinheiros;
     f.n_garcons = n_garcons;
@@ -103,5 +104,12 @@ Foto tirar_foto() {
     f.status_comprador = status_comprador;
     size_t inicio = eventos.size() > 4 ? eventos.size() - 4 : 0;
     for (size_t i = inicio; i < eventos.size(); i++) f.eventos.push_back(eventos[i]);
+
+    // queue nao deixa percorrer: copia e vai tirando da copia
+    auto agora = chrono::steady_clock::now();
+    for (queue<Pedido> copia = fila_pedidos; !copia.empty(); copia.pop()) {
+        auto espera = chrono::duration_cast<chrono::milliseconds>(agora - copia.front().chegada);
+        f.fila.push_back({copia.front().id, (int)espera.count()});
+    }
     return f;
 }

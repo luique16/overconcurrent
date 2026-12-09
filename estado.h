@@ -64,23 +64,34 @@ struct Pedido {
     std::chrono::steady_clock::time_point chegada;
 };
 
+// Em que ponto do trabalho cada funcionario esta (a interface grafica usa
+// isso para saber onde desenhar o boneco: na fila do fogao, na despensa...)
+enum class Etapa {
+    PARADO,
+    ESPERA_ALIMENTO, ESPERA_PEDIDO, ESPERA_BALCAO, ESPERA_FOGAO, COZINHANDO,   // cozinheiro
+    ESPERA_PRATO, ENTREGANDO,                                                  // garcom
+    VIGIANDO, NO_MERCADO                                                       // comprador
+};
+
 // O que cada funcionario esta fazendo (a tela mostra isso)
 struct Status {
     std::string texto;
     bool trabalhando = false;
+    Etapa etapa = Etapa::PARADO;
+    int pedido = 0;                 // pedido que o funcionario tem em maos (0 = nenhum)
 };
 
 extern std::atomic<bool> aberto;    // false = fim de jogo; todas as threads encerram
 
 extern int dinheiro, entregues, perdidos;
 extern int qtd_alimento;            // copia do estoque, so para mostrar na tela
-extern int qtd_balcao;              // pratos no balcao, so para mostrar na tela
 extern int fogoes_ocupados;
 extern int n_cozinheiros, n_garcons, n_fogoes;
 extern bool tem_comprador;
 extern int proximo_pedido;
 
 extern std::queue<Pedido> fila_pedidos;
+extern std::queue<int> balcao;      // pratos prontos no balcao (numero do pedido de cada um)
 extern Status status_cozinheiro[MAX_FUNC];
 extern Status status_garcom[MAX_FUNC];
 extern Status status_comprador;
@@ -101,8 +112,14 @@ int sortear(int minimo, int maximo);
 
 // Cada uma abaixo faz a propria Trava: NAO chame com a Trava ja ativa.
 void registrar(const std::string& mensagem);                       // escreve no painel de eventos
-void mudar_status(Status& alvo, const std::string& texto, bool trabalhando);
+void mudar_status(Status& alvo, const std::string& texto, bool trabalhando, Etapa etapa);
 bool comprar_lote();                                               // gasta dinheiro e repoe o estoque
+
+// Um cliente na fila, do jeito que a tela precisa ver
+struct ClienteFila {
+    int id;
+    int espera_ms;                  // ha quanto tempo esta esperando
+};
 
 // Copia do estado para a tela desenhar sem segurar o mutex.
 struct Foto {
@@ -114,5 +131,6 @@ struct Foto {
     Status status_garcom[MAX_FUNC];
     Status status_comprador;
     std::vector<std::string> eventos;   // ultimos eventos (o mais novo por ultimo)
+    std::vector<ClienteFila> fila;      // clientes na fila (o primeiro e o mais antigo)
 };
 Foto tirar_foto();
